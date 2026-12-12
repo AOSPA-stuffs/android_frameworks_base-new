@@ -165,6 +165,8 @@ public class CompanionDeviceManagerService extends SystemService {
         final UserManager userManager = context.getSystemService(UserManager.class);
         final PowerManagerInternal powerManagerInternal = LocalServices.getService(
                 PowerManagerInternal.class);
+        final NotificationManager notificationManager = context.getSystemService(
+                NotificationManager.class);
 
         final AssociationDiskStore associationDiskStore = new AssociationDiskStore();
         mAssociationStore = new AssociationStore(context, userManager, associationDiskStore);
@@ -188,7 +190,8 @@ public class CompanionDeviceManagerService extends SystemService {
 
         mDisassociationProcessor = new DisassociationProcessor(context, activityManager,
                 mAssociationStore, mPackageManagerInternal, mDevicePresenceProcessor,
-                mCompanionAppBinder, mSystemDataTransferRequestStore, mTransportManager);
+                mCompanionAppBinder, mSystemDataTransferRequestStore, mTransportManager,
+                notificationManager);
 
         mSystemDataTransferProcessor = new SystemDataTransferProcessor(this,
                 mPackageManagerInternal, mAssociationStore,
@@ -273,8 +276,6 @@ public class CompanionDeviceManagerService extends SystemService {
         for (ObservableUuid uuid : uuidsTobeObserved) {
             mObservableUuidStore.removeObservableUuid(userId, uuid.getUuid(), packageName);
         }
-
-        mCompanionAppBinder.onPackagesChanged(userId);
     }
 
     private void onPackageModifiedInternal(@UserIdInt int userId, @NonNull String packageName) {
@@ -284,8 +285,6 @@ public class CompanionDeviceManagerService extends SystemService {
             updateSpecialAccessPermissionForAssociatedPackage(association.getUserId(),
                     association.getPackageName());
         }
-
-        mCompanionAppBinder.onPackagesChanged(userId);
     }
 
     private void onPackageAddedInternal(@UserIdInt int userId, @NonNull String packageName) {
@@ -316,6 +315,21 @@ public class CompanionDeviceManagerService extends SystemService {
                     + "package=u" + userId + "/" + packageName);
             enforceCallerCanManageAssociationsForPackage(getContext(), userId, packageName,
                     "create associations");
+
+            final int callingUid = Binder.getCallingUid();
+            // Foreground check is bypassed if the caller is system, or it is a self-managed
+            // association, or the caller has the privileged MANAGE_COMPANION_DEVICES permission.
+            if (!(callingUid == SYSTEM_UID
+                    || request.isSelfManaged()
+                    || getContext().checkCallingPermission(MANAGE_COMPANION_DEVICES)
+                            == PERMISSION_GRANTED)) {
+                ActivityManagerInternal amInternal = LocalServices.getService(
+                        ActivityManagerInternal.class);
+                int procState = amInternal.getUidProcessState(callingUid);
+                if (procState != ActivityManager.PROCESS_STATE_TOP) {
+                    throw new SecurityException("Caller must be in foreground to associate");
+                }
+            }
 
             mAssociationRequestsProcessor.processNewAssociationRequest(
                     request, packageName, userId, callback);
@@ -572,23 +586,19 @@ public class CompanionDeviceManagerService extends SystemService {
         }
 
         @Override
-        public PendingIntent buildPermissionTransferUserConsentIntent(String packageName,
-                int userId, int associationId) {
-            return mSystemDataTransferProcessor.buildPermissionTransferUserConsentIntent(
-                    packageName, userId, associationId);
+        public PendingIntent buildPermissionTransferUserConsentIntent(int associationId) {
+            return mSystemDataTransferProcessor.buildPermissionTransferUserConsentIntent(associationId);
         }
 
         @Override
-        public boolean isPermissionTransferUserConsented(String packageName, int userId,
-                int associationId) {
+        public boolean isPermissionTransferUserConsented(int associationId) {
             return mSystemDataTransferProcessor.isPermissionTransferUserConsented(associationId);
         }
 
         @Override
-        public void startSystemDataTransfer(String packageName, int userId, int associationId,
+        public void startSystemDataTransfer(int associationId,
                 ISystemDataTransferCallback callback) {
-            mSystemDataTransferProcessor.startSystemDataTransfer(packageName, userId,
-                    associationId, callback);
+            mSystemDataTransferProcessor.startSystemDataTransfer(associationId, callback);
         }
 
         @Override
