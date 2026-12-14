@@ -12691,13 +12691,6 @@ public final class Settings {
         @Readable
         public static final String PIF_DATA = "pif_data";
 
-        /**
-         * User selectable keybox data.
-         * @hide
-         */
-        @Readable
-        public static final String KEYBOX_DATA = "keybox_data";
-
 	/**
          * Our GameSpace can't write to device_config directly [GTS]
          * Use this as intermediate to pass device_config property
