@@ -12684,13 +12684,6 @@ public final class Settings {
          */
         public static final String BERRY_BLACK_THEME = "berry_black_theme";
 
-        /**
-         * User selectable pif data.
-         * @hide
-         */
-        @Readable
-        public static final String PIF_DATA = "pif_data";
-
 	/**
          * Our GameSpace can't write to device_config directly [GTS]
          * Use this as intermediate to pass device_config property
