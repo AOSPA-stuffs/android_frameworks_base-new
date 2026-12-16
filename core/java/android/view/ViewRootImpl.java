@@ -487,6 +487,10 @@ public final class ViewRootImpl implements ViewParent,
 
     private static final int INVALID_VALUE = Integer.MIN_VALUE;
     private int mForceInvertEnabled = INVALID_VALUE;
+
+    @Nullable
+    private ContentObserver mExtendedDarkThemeObserver;
+    private int mExtendedDarkThemeEnabled = INVALID_VALUE;
     /**
      * Callback for notifying about global configuration changes.
      */
@@ -1815,6 +1819,41 @@ public final class ViewRootImpl implements ViewParent,
         }
     }
 
+    private boolean isExtendedDarkThemeEnabled() {
+        if (mExtendedDarkThemeEnabled == INVALID_VALUE) {
+            reloadExtendedDarkThemeEnabled();
+        }
+        return mExtendedDarkThemeEnabled == 1;
+    }
+
+    private void reloadExtendedDarkThemeEnabled() {
+        mExtendedDarkThemeEnabled = 0;
+        if (TextUtils.isEmpty(mBasePackageName)) {
+            return;
+        }
+        final String apps;
+        try {
+            apps = Settings.Secure.getStringForUser(mContext.getContentResolver(),
+                    Settings.Secure.EXTENDED_DARK_THEME_APPS, UserHandle.myUserId());
+        } catch (RuntimeException e) {
+            return;
+        }
+        if (TextUtils.isEmpty(apps)) {
+            return;
+        }
+        for (String app : apps.split(",")) {
+            if (mBasePackageName.equals(app.trim())) {
+                mExtendedDarkThemeEnabled = 1;
+                return;
+            }
+        }
+    }
+
+    private boolean isInputWindow() {
+        final int type = mWindowAttributes.type;
+        return type == TYPE_INPUT_METHOD || type == TYPE_INPUT_METHOD_DIALOG;
+    }
+
     /**
      * Register any kind of listeners if setView was success.
      */
@@ -1854,6 +1893,21 @@ public final class ViewRootImpl implements ViewParent,
                         UserHandle.myUserId());
             }
         }
+
+        if (mExtendedDarkThemeObserver == null) {
+            mExtendedDarkThemeObserver = new ContentObserver(mHandler) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    reloadExtendedDarkThemeEnabled();
+                    updateForceDarkMode();
+                }
+            };
+            mContext.getContentResolver().registerContentObserver(
+                    Settings.Secure.getUriFor(Settings.Secure.EXTENDED_DARK_THEME_APPS),
+                    false,
+                    mExtendedDarkThemeObserver,
+                    UserHandle.myUserId());
+        }
     }
 
     /**
@@ -1873,6 +1927,11 @@ public final class ViewRootImpl implements ViewParent,
                 mContext.getContentResolver().unregisterContentObserver(mForceInvertObserver);
                 mForceInvertObserver = null;
             }
+        }
+
+        if (mExtendedDarkThemeObserver != null) {
+            mContext.getContentResolver().unregisterContentObserver(mExtendedDarkThemeObserver);
+            mExtendedDarkThemeObserver = null;
         }
 
         if (mExtraDisplayListenerLogging) {
@@ -2072,6 +2131,17 @@ public final class ViewRootImpl implements ViewParent,
         }
 
         boolean useAutoDark = getNightMode() == Configuration.UI_MODE_NIGHT_YES;
+
+        // Expanded dark theme: force dark on user selected apps, ignoring their opt-outs,
+        // as long as they don't already render with a dark theme.
+        if (useAutoDark && !isInputWindow() && isExtendedDarkThemeEnabled()) {
+            TypedArray a = mContext.obtainStyledAttributes(R.styleable.Theme);
+            final boolean isLightTheme = a.getBoolean(R.styleable.Theme_isLightTheme, true);
+            a.recycle();
+            if (isLightTheme) {
+                return ForceDarkType.FORCE_INVERT_COLOR_DARK;
+            }
+        }
 
         if (useAutoDark) {
             boolean forceDarkAllowedDefault =

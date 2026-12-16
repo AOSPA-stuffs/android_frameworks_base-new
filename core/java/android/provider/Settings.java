@@ -12714,6 +12714,14 @@ public final class Settings {
         public static final String HIDE_DEVELOPER_STATUS = "hide_developer_status";
 
         /**
+         * Comma separated list of packages that get the expanded dark theme (force invert
+         * dark) applied while dark theme is enabled.
+         * @hide
+         */
+        @Readable
+        public static final String EXTENDED_DARK_THEME_APPS = "extended_dark_theme_apps";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *
